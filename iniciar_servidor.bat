@@ -9,9 +9,14 @@ cd /d "%~dp0"
 title SmartBooking - Servidor Django
 
 echo ============================================================
-echo   SmartBooking - Backend Django
+echo   SmartBooking - Servidor
 echo ============================================================
 echo.
+
+REM ---------- Registro de lo que va pasando ----------
+> "ultimo_arranque.txt" echo SmartBooking - registro del servidor
+>> "ultimo_arranque.txt" echo Fecha: %DATE% %TIME%
+>> "ultimo_arranque.txt" echo PC: %COMPUTERNAME%   Usuario de Windows: %USERNAME%
 
 REM ---------- 0) El servidor ya esta encendido en otra ventana? ----------
 call :puerto_ocupado
@@ -45,6 +50,7 @@ if errorlevel 1 goto error_pip
 echo [3/3] Preparando la base de datos y los datos de ejemplo...
 "venv\Scripts\python.exe" manage.py migrate
 "venv\Scripts\python.exe" manage.py seed_data
+call :log "Base de datos y datos de ejemplo listos"
 echo.
 
 :servidor
@@ -57,6 +63,7 @@ echo.
 echo   Para apagarlo: cerra esta ventana.
 echo ============================================================
 echo.
+call :log "Servidor escuchando en el puerto 8000"
 "venv\Scripts\python.exe" manage.py runserver 0.0.0.0:8000
 echo.
 echo El servidor se detuvo. Ya podes cerrar esta ventana.
