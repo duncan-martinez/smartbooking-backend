@@ -1,18 +1,12 @@
+# --- Restos de Android Studio (la plantilla original ya no esta en el repo) ---
 *.iml
-.gradle
-/local.properties
-/.idea/caches
-/.idea/libraries
-/.idea/modules.xml
-/.idea/workspace.xml
-/.idea/navEditor.xml
-/.idea/assetWizardSettings.xml
-.DS_Store
-/build
-/captures
-.externalNativeBuild
-.cxx
+.gradle/
+.idea/
 local.properties
+build/
+captures/
+.cxx/
+.externalNativeBuild/
 
 # --- Python / Django ---
 venv/
@@ -21,6 +15,9 @@ __pycache__/
 *.egg-info/
 .pytest_cache/
 .env
+
+# --- Lo que genera iniciar_servidor.bat ---
+ultimo_arranque.txt
 
 # --- Base de datos local (opcional: comenta si queres versionarla) ---
 # db.sqlite3
