@@ -1,13 +1,24 @@
-from django.urls import path
+from django.urls import include, path
+from rest_framework.routers import DefaultRouter
 
-from . import views, views_v2
+from . import views, views_api, views_v2
+
+router = DefaultRouter()
+router.register(r'reservas', views_api.ReservaViewSet, basename='reserva')
+router.register(r'usuarios', views_api.UsuarioViewSet, basename='usuario')
 
 urlpatterns = [
-    # API original (se mantiene intacta por compatibilidad)
+    # Salud / catalogo publico que usan los .bat y la app.
     path('servicios/', views.lista_servicios, name='lista_servicios'),
-    path('turnos/', views.lista_turnos, name='lista_turnos'),
 
-    # API v2 - autenticacion
+    # API principal: autenticacion JWT.
+    path('auth/register/', views_api.RegistroView.as_view(), name='auth_register'),
+    path('auth/login/', views_api.LoginView.as_view(), name='auth_login'),
+    path('auth/refresh/', views_api.RefreshView.as_view(), name='auth_refresh'),
+    path('auth/logout/', views_api.LogoutView.as_view(), name='auth_logout'),
+    path('perfil/', views_api.PerfilView.as_view(), name='perfil'),
+
+    # API v2 legada: se conserva para no romper la version anterior de la app.
     path('v2/auth/registro/', views_v2.registro, name='v2_registro'),
     path('v2/auth/login/', views_v2.login, name='v2_login'),
     path('v2/auth/logout/', views_v2.logout, name='v2_logout'),
@@ -51,5 +62,8 @@ urlpatterns = [
         views_v2.admin_horario_detalle,
         name='v2_admin_horario_detalle',
     ),
+
+    # API principal: /api/reservas/ y /api/usuarios/ (router DRF).
+    path('', include(router.urls)),
 ]
 

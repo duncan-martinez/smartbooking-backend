@@ -16,9 +16,19 @@ __pycache__/
 .pytest_cache/
 .env
 
+# --- Secretos y datos locales ---
+.secret_key
+security.log
+db.sqlite3
+db.sqlite3-journal
+db.sqlite3-wal
+db.sqlite3-shm
+db.sqlite3.bak*
+
 # --- Lo que genera iniciar_servidor.bat ---
 ultimo_arranque.txt
 
-# --- Base de datos local (opcional: comenta si queres versionarla) ---
-# db.sqlite3
+# --- APK generados ---
+*.apk
+*.aab
 

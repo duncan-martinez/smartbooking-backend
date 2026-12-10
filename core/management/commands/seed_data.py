@@ -1,12 +1,15 @@
-from datetime import date, time
+from datetime import date, time, timedelta
 
 from django.contrib.auth.models import User
 from django.core.management.base import BaseCommand
+from django.utils import timezone
 
 from core.auth import obtener_perfil
 from core.models import (
     HorarioAtencion,
     Profesional,
+    Reserva,
+    Sala,
     Servicio,
     Turno,
 )
@@ -45,8 +48,60 @@ class Command(BaseCommand):
         self._crear_servicios()
         self._crear_profesionales()
         self._crear_horarios()
+        self._crear_sala()
         self._crear_turnos_ejemplo()
+        self._crear_reservas_ejemplo()
         self._asegurar_perfiles()
+
+    def _crear_sala(self):
+        sala, creada = Sala.objects.get_or_create(
+            nombre='Sala principal',
+            defaults={
+                'descripcion': 'Sala unica para todas las reservas',
+                'capacidad': 1,
+                'activa': True,
+            },
+        )
+        if creada:
+            self.stdout.write(self.style.SUCCESS('Sala principal creada'))
+        elif not sala.activa:
+            sala.activa = True
+            sala.save(update_fields=['activa'])
+
+    def _crear_reservas_ejemplo(self):
+        if Reserva.objects.exists():
+            self.stdout.write(
+                self.style.SUCCESS('Reservas ya existentes, no se modifican')
+            )
+            return
+
+        cliente = User.objects.filter(username='cliente').first()
+        sala = Sala.objects.filter(activa=True).order_by('id').first()
+        if cliente is None or sala is None:
+            return
+
+        hoy = timezone.localdate()
+        Reserva.objects.create(
+            sala=sala,
+            usuario=cliente,
+            fecha=hoy + timedelta(days=7),
+            hora_inicio=time(10, 0),
+            hora_fin=time(11, 0),
+            motivo='Reserva de ejemplo',
+            estado='pendiente',
+        )
+        Reserva.objects.create(
+            sala=sala,
+            usuario=cliente,
+            fecha=hoy + timedelta(days=8),
+            hora_inicio=time(15, 0),
+            hora_fin=time(16, 0),
+            motivo='Segunda reserva de ejemplo',
+            estado='confirmado',
+        )
+        self.stdout.write(
+            self.style.SUCCESS('Reservas de ejemplo: 2 creadas')
+        )
 
     def _crear_admin(self):
         admin, creado = User.objects.get_or_create(

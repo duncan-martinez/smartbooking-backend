@@ -94,6 +94,86 @@ class Turno(models.Model):
         return f"{self.cliente} - {servicio} - {self.fecha} {self.hora}"
 
 
+class Sala(models.Model):
+    """Sala fisica del sistema. El alcance de la consigna es una sola sala."""
+
+    nombre = models.CharField(max_length=100, default='Sala principal')
+    descripcion = models.CharField(max_length=255, blank=True)
+    capacidad = models.PositiveIntegerField(default=1)
+    activa = models.BooleanField(default=True)
+
+    class Meta:
+        ordering = ['nombre']
+        verbose_name = 'sala'
+        verbose_name_plural = 'salas'
+
+    def __str__(self):
+        return self.nombre
+
+
+class Reserva(models.Model):
+    """Reserva de la sala unica.
+
+    A diferencia de ``Turno`` (modelo legado), esta entidad usa un rango
+    explicito ``hora_inicio``/``hora_fin`` y no tiene profesionales: la sala es
+    un recurso unico, por lo que dos reservas vigentes no pueden solaparse.
+    """
+
+    ESTADOS = [
+        ('pendiente', 'Pendiente'),
+        ('confirmado', 'Confirmado'),
+        ('completada', 'Completada'),
+        ('cancelada', 'Cancelada'),
+    ]
+    ESTADOS_QUE_OCUPAN = ('pendiente', 'confirmado', 'completada')
+    ESTADOS_VALIDOS = frozenset(clave for clave, _ in ESTADOS)
+
+    sala = models.ForeignKey(
+        Sala,
+        on_delete=models.PROTECT,
+        related_name='reservas',
+        null=True,
+        blank=True,
+    )
+    usuario = models.ForeignKey(
+        User,
+        on_delete=models.PROTECT,
+        related_name='reservas',
+    )
+    fecha = models.DateField()
+    hora_inicio = models.TimeField()
+    hora_fin = models.TimeField()
+    motivo = models.CharField(max_length=255, blank=True)
+    estado = models.CharField(
+        max_length=20, choices=ESTADOS, default='pendiente'
+    )
+    creado = models.DateTimeField(auto_now_add=True)
+    actualizado = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ['-fecha', '-hora_inicio']
+        indexes = [
+            models.Index(
+                fields=['fecha', 'hora_inicio', 'hora_fin'],
+                name='reserva_fecha_hora_idx',
+            ),
+        ]
+        constraints = [
+            models.CheckConstraint(
+                check=models.Q(hora_fin__gt=models.F('hora_inicio')),
+                name='reserva_hora_fin_mayor_inicio',
+            ),
+        ]
+        verbose_name = 'reserva'
+        verbose_name_plural = 'reservas'
+
+    def __str__(self):
+        return (
+            f'{self.usuario.username} - {self.fecha} '
+            f'{self.hora_inicio:%H:%M}-{self.hora_fin:%H:%M}'
+        )
+
+
 class Perfil(models.Model):
     """Datos extra del usuario. Define el rol dentro del sistema."""
 

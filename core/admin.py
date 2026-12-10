@@ -5,6 +5,8 @@ from .models import (
     HorarioAtencion,
     Perfil,
     Profesional,
+    Reserva,
+    Sala,
     Servicio,
     Turno,
 )
@@ -82,5 +84,31 @@ class AuthTokenAdmin(admin.ModelAdmin):
     list_filter = ('activo',)
     search_fields = ('usuario__username',)
     readonly_fields = ('key', 'creado')
+
+
+@admin.register(Sala)
+class SalaAdmin(admin.ModelAdmin):
+    list_display = ('nombre', 'capacidad', 'activa')
+    list_filter = ('activa',)
+    list_editable = ('capacidad', 'activa')
+    search_fields = ('nombre',)
+
+
+@admin.register(Reserva)
+class ReservaAdmin(admin.ModelAdmin):
+    list_display = (
+        'usuario',
+        'sala',
+        'fecha',
+        'hora_inicio',
+        'hora_fin',
+        'estado',
+    )
+    list_filter = ('estado', 'fecha', 'sala')
+    list_editable = ('estado',)
+    search_fields = ('usuario__username', 'usuario__first_name', 'motivo')
+    date_hierarchy = 'fecha'
+    autocomplete_fields = ('usuario', 'sala')
+    readonly_fields = ('creado', 'actualizado')
 
 

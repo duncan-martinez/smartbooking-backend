@@ -10,22 +10,48 @@ For the full list of settings and their values, see
 https://docs.djangoproject.com/en/4.2/ref/settings/
 """
 
+import os
+import secrets
+from datetime import timedelta
 from pathlib import Path
 
 # Build paths inside the project like this: BASE_DIR / 'subdir'.
 BASE_DIR = Path(__file__).resolve().parent.parent
 
+# Clave local fuera de Git. En produccion se debe definir DJANGO_SECRET_KEY.
+_SECRET_KEY_FILE = BASE_DIR / '.secret_key'
 
-# Quick-start development settings - unsuitable for production
-# See https://docs.djangoproject.com/en/4.2/howto/deployment/checklist/
+
+def _cargar_secret_key():
+    valor = os.environ.get('DJANGO_SECRET_KEY')
+    if valor:
+        return valor
+    if _SECRET_KEY_FILE.exists():
+        valor = _SECRET_KEY_FILE.read_text(encoding='utf-8').strip()
+        if valor:
+            return valor
+    valor = secrets.token_urlsafe(64)
+    _SECRET_KEY_FILE.write_text(valor, encoding='utf-8')
+    return valor
+
 
 # SECURITY WARNING: keep the secret key used in production secret!
-SECRET_KEY = 'django-insecure-i35_g0b6r15qgedb0+g3f^^$zo4z^zx^a=nhq&mpxzyxc_@wwi'
+SECRET_KEY = _cargar_secret_key()
 
-# SECURITY WARNING: don't run with debug turned on in production!
-DEBUG = True
+# En local se mantiene DEBUG=True para no cambiar la experiencia de arranque.
+DEBUG = os.environ.get('DJANGO_DEBUG', '1').strip().lower() in (
+    '1',
+    'true',
+    'yes',
+    'on',
+)
 
-ALLOWED_HOSTS = ['*']
+# El emulador de Android usa 10.0.2.2 y el telefono por USB usa 127.0.0.1.
+ALLOWED_HOSTS = [
+    host.strip()
+    for host in os.environ.get('DJANGO_ALLOWED_HOSTS', '*').split(',')
+    if host.strip()
+]
 
 
 # Application definition
@@ -38,6 +64,9 @@ INSTALLED_APPS = [
     'django.contrib.messages',
     'django.contrib.staticfiles',
     'corsheaders',
+    'rest_framework',
+    'rest_framework_simplejwt',
+    'rest_framework_simplejwt.token_blacklist',
     'core',
 ]
 
@@ -52,8 +81,14 @@ MIDDLEWARE = [
     'django.middleware.clickjacking.XFrameOptionsMiddleware',
 ]
 
-# CORS: permitir que clientes (app Android / navegador) consuman la API
-CORS_ALLOW_ALL_ORIGINS = True
+# CORS: la app Android nativa no lo necesita. En local se deja abierto para
+# pruebas con navegador; en produccion se configura por variable de entorno.
+CORS_ALLOW_ALL_ORIGINS = DEBUG
+CORS_ALLOWED_ORIGINS = [
+    origen.strip()
+    for origen in os.environ.get('CORS_ALLOWED_ORIGINS', '').split(',')
+    if origen.strip()
+]
 
 ROOT_URLCONF = 'smartbooking_project.urls'
 
@@ -76,6 +111,40 @@ TEMPLATES = [
 WSGI_APPLICATION = 'smartbooking_project.wsgi.application'
 
 
+# Django REST Framework -----------------------------------------------------
+REST_FRAMEWORK = {
+    'DEFAULT_AUTHENTICATION_CLASSES': (
+        'rest_framework_simplejwt.authentication.JWTAuthentication',
+    ),
+    'DEFAULT_PERMISSION_CLASSES': (
+        'rest_framework.permissions.IsAuthenticated',
+    ),
+    'DEFAULT_RENDERER_CLASSES': (
+        'rest_framework.renderers.JSONRenderer',
+    )
+    + (('rest_framework.renderers.BrowsableAPIRenderer',) if DEBUG else ()),
+    'EXCEPTION_HANDLER': 'core.exceptions.manejar_excepcion',
+    'DEFAULT_THROTTLE_CLASSES': (
+        'rest_framework.throttling.AnonRateThrottle',
+    ),
+    'DEFAULT_THROTTLE_RATES': {
+        'anon': '120/hour',
+        'login': '10/minute',
+    },
+    'DATETIME_FORMAT': '%Y-%m-%dT%H:%M:%S%z',
+}
+
+SIMPLE_JWT = {
+    'ACCESS_TOKEN_LIFETIME': timedelta(minutes=30),
+    'REFRESH_TOKEN_LIFETIME': timedelta(days=1),
+    'ROTATE_REFRESH_TOKENS': True,
+    'BLACKLIST_AFTER_ROTATION': True,
+    'UPDATE_LAST_LOGIN': True,
+    'AUTH_HEADER_TYPES': ('Bearer',),
+    'AUTH_TOKEN_CLASSES': ('rest_framework_simplejwt.tokens.AccessToken',),
+}
+
+
 # Database
 # https://docs.djangoproject.com/en/4.2/ref/settings/#databases
 
@@ -96,6 +165,7 @@ AUTH_PASSWORD_VALIDATORS = [
     },
     {
         'NAME': 'django.contrib.auth.password_validation.MinimumLengthValidator',
+        'OPTIONS': {'min_length': 9},
     },
     {
         'NAME': 'django.contrib.auth.password_validation.CommonPasswordValidator',
@@ -103,19 +173,61 @@ AUTH_PASSWORD_VALIDATORS = [
     {
         'NAME': 'django.contrib.auth.password_validation.NumericPasswordValidator',
     },
+    {
+        'NAME': 'core.validators.PasswordComplejidadValidator',
+    },
 ]
 
 
 # Internationalization
 # https://docs.djangoproject.com/en/4.2/topics/i18n/
 
-LANGUAGE_CODE = 'en-us'
+LANGUAGE_CODE = 'es-ar'
 
-TIME_ZONE = 'UTC'
+TIME_ZONE = 'America/Argentina/Buenos_Aires'
 
 USE_I18N = True
 
 USE_TZ = True
+
+
+# Cabeceras de seguridad. En local no se fuerza HTTPS para no romper el arranque.
+SECURE_CONTENT_TYPE_NOSNIFF = True
+X_FRAME_OPTIONS = 'DENY'
+SESSION_COOKIE_HTTPONLY = True
+CSRF_COOKIE_HTTPONLY = True
+SECURE_SSL_REDIRECT = os.environ.get('DJANGO_SECURE_SSL_REDIRECT', '0') == '1'
+
+
+# Logging de seguridad (login fallido, permisos, errores 500) -----------------
+LOGGING = {
+    'version': 1,
+    'disable_existing_loggers': False,
+    'formatters': {
+        'seguridad': {
+            'format': '%(asctime)s %(levelname)s %(name)s %(message)s',
+        },
+    },
+    'handlers': {
+        'console': {
+            'class': 'logging.StreamHandler',
+            'formatter': 'seguridad',
+        },
+        'archivo_seguridad': {
+            'class': 'logging.FileHandler',
+            'filename': BASE_DIR / 'security.log',
+            'formatter': 'seguridad',
+            'encoding': 'utf-8',
+        },
+    },
+    'loggers': {
+        'smartbooking.security': {
+            'handlers': ['console', 'archivo_seguridad'],
+            'level': 'INFO',
+            'propagate': False,
+        },
+    },
+}
 
 
 # Static files (CSS, JavaScript, Images)
