@@ -1,6 +1,7 @@
 # smartbooking-backend
 
-API REST del proyecto **SmartBooking** (Django + SQLite, sin Django REST Framework).
+API REST del proyecto **SmartBooking** (Django + Django REST Framework + SQLite,
+con autenticación por JWT).
 
 > **IMPORTANTE:** este proyecto es **Python / Django**. **NO se abre con Android
 > Studio** y **no** es la app Android. Android Studio solo sirve para la app, que
@@ -31,7 +32,7 @@ API REST del proyecto **SmartBooking** (Django + SQLite, sin Django REST Framewo
      dependencias y prepara la base de datos. Puede tardar unos minutos.
    - Las siguientes veces arranca directo.
 2. Probar que responde: abrir en el navegador
-   **http://127.0.0.1:8000/api/servicios/** (debería verse un JSON con servicios).
+   **http://127.0.0.1:8000/api/health/** (debería verse un JSON con `"status": "ok"`).
 
 La ventana negra debe quedar **abierta** durante toda la demo: mientras este
 abierta, el backend responde. Si se cierra, la app deja de traer datos.
@@ -43,13 +44,58 @@ siempre con una pausa, para que el mensaje quede visible en pantalla.
 
 ## Endpoints
 
-| Método | Ruta | Descripción |
-|--------|------|-------------|
-| GET  | `/api/servicios/` | Lista de servicios |
-| GET  | `/api/turnos/`    | Lista de turnos |
-| POST | `/api/turnos/`    | Crea un turno reservado |
+La ruta base es `http://127.0.0.1:8000/api/`.
 
-Panel de administración: **http://127.0.0.1:8000/admin/** (usuario `admin` / contraseña `admin12345`).
+| Método | Ruta | Qué hace | ¿Pide token? |
+|--------|------|----------|--------------|
+| GET  | `/api/health/` | Estado del servidor (versión de la API, rutas, base) | No |
+| GET  | `/api/servicios/` | Lista de servicios | No |
+| GET  | `/api/turnos/` | Lista de turnos (ruta que usa el APK anterior) | No |
+| POST | `/api/auth/login/` | Inicia sesión y devuelve `access` + `refresh` | No |
+| POST | `/api/auth/register/` | Crea un usuario cliente | No |
+| POST | `/api/auth/refresh/` | Renueva el `access` | No |
+| POST | `/api/auth/logout/` | Anula el `refresh` | Sí |
+| GET/PUT/PATCH | `/api/perfil/` | Perfil del usuario logueado | Sí |
+| GET/POST | `/api/reservas/` | Reservas (el cliente ve solo las suyas) | Sí |
+| GET/PATCH | `/api/usuarios/` | Administración de usuarios (solo admin) | Sí |
+
+### Usuarios de la demo
+
+| Usuario | Clave | Rol |
+|---------|-------|-----|
+| `admin` | `admin12345` | Administrador |
+| `cliente` | `cliente12345` | Cliente |
+
+`seed_data` **restablece estas claves en cada arranque**, así la demo siempre se
+puede probar con las mismas credenciales.
+
+Panel de administración: **http://127.0.0.1:8000/admin/** (usuario `admin` /
+contraseña `admin12345`).
+
+## Comprobar que el servidor es el nuevo
+
+Abrir en el navegador **http://127.0.0.1:8000/api/health/**. Debe verse un JSON
+que empieza con `{"status": "ok", "servicio": "SmartBooking", "api_version": "3" ...}`.
+
+- Si responde `200` con ese JSON: es el backend **nuevo**.
+- Si da `404`: en el puerto 8000 quedó encendido el backend **viejo**. Cerrar esa
+  ventana y volver a ejecutar `iniciar_servidor.bat`.
+
+## La base de datos no se versiona
+
+`db.sqlite3` **no** está en el repositorio: es un archivo local que cambia cada
+vez que se usa la app. Se crea solo con `migrate` + `seed_data` (lo hace
+`iniciar_servidor.bat`). Si querés empezar de cero, cerrá el servidor, borrá
+`db.sqlite3` y volvé a ejecutar el `.bat`.
+
+## Si después de `git pull` el login devuelve 404
+
+Pasa cuando el APK nuevo se conecta a un servidor viejo (el que solo tenía
+`/api/v2/auth/login/`). Solución:
+
+1. Cerrar **todas** las ventanas negras del servidor.
+2. Ejecutar `iniciar_servidor.bat` otra vez.
+3. Verificar `http://127.0.0.1:8000/api/health/` antes de abrir la app.
 
 ## Conexión desde la app Android
 
