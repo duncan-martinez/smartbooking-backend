@@ -38,6 +38,11 @@ HORARIOS = [
     (5, time(9, 0), time(13, 0)),
 ]
 
+# Usuarios de la demo. Estas claves se restablecen en cada arranque para que
+# el sistema siempre se pueda probar con las mismas credenciales.
+CLAVE_ADMIN = 'admin12345'
+CLAVE_CLIENTE = 'cliente12345'
+
 
 class Command(BaseCommand):
     help = 'Carga datos de ejemplo (usuarios, servicios, profesionales y turnos).'
@@ -113,22 +118,35 @@ class Command(BaseCommand):
                 'is_superuser': True,
             },
         )
+        cambios = []
         if creado:
-            admin.set_password('admin12345')
+            cambios.append('password')
+        if not admin.is_staff:
+            admin.is_staff = True
+            cambios.append('is_staff')
+        if not admin.is_superuser:
+            admin.is_superuser = True
+            cambios.append('is_superuser')
+        # La clave demo se restablece siempre, asi nadie queda afuera de la
+        # demo por haberla cambiado antes (o por una base vieja).
+        if not admin.check_password(CLAVE_ADMIN):
+            admin.set_password(CLAVE_ADMIN)
+            if 'password' not in cambios:
+                cambios.append('password')
+        if 'password' in cambios:
             admin.save()
+        elif cambios:
+            admin.save(update_fields=cambios)
+        if creado:
             self.stdout.write(
-                self.style.SUCCESS('Usuario admin creado (clave: admin12345)')
+                self.style.SUCCESS(f'Usuario admin creado (clave: {CLAVE_ADMIN})')
             )
-        else:
-            cambios = []
-            if not admin.is_staff:
-                admin.is_staff = True
-                cambios.append('is_staff')
-            if not admin.is_superuser:
-                admin.is_superuser = True
-                cambios.append('is_superuser')
-            if cambios:
-                admin.save(update_fields=cambios)
+        elif 'password' in cambios:
+            self.stdout.write(
+                self.style.SUCCESS(
+                    f'Clave del usuario admin restablecida (clave: {CLAVE_ADMIN})'
+                )
+            )
         obtener_perfil(admin)
 
     def _crear_cliente_demo(self):
@@ -139,15 +157,28 @@ class Command(BaseCommand):
                 'first_name': 'Cliente Demo',
             },
         )
-        if creado:
-            cliente.set_password('cliente12345')
-            cliente.save()
-            self.stdout.write(
-                self.style.SUCCESS('Usuario cliente creado (clave: cliente12345)')
-            )
-        elif not cliente.first_name:
+        cambios = []
+        if not cliente.check_password(CLAVE_CLIENTE):
+            cliente.set_password(CLAVE_CLIENTE)
+            cambios.append('password')
+        if not cliente.first_name:
             cliente.first_name = 'Cliente Demo'
-            cliente.save(update_fields=['first_name'])
+            cambios.append('first_name')
+        if cambios:
+            cliente.save(update_fields=cambios)
+        if creado:
+            self.stdout.write(
+                self.style.SUCCESS(
+                    f'Usuario cliente creado (clave: {CLAVE_CLIENTE})'
+                )
+            )
+        elif 'password' in cambios:
+            self.stdout.write(
+                self.style.SUCCESS(
+                    'Clave del usuario cliente restablecida '
+                    f'(clave: {CLAVE_CLIENTE})'
+                )
+            )
 
         perfil = obtener_perfil(cliente)
         if perfil.rol != 'cliente':

@@ -8,8 +8,16 @@ router.register(r'reservas', views_api.ReservaViewSet, basename='reserva')
 router.register(r'usuarios', views_api.UsuarioViewSet, basename='usuario')
 
 urlpatterns = [
-    # Salud / catalogo publico que usan los .bat y la app.
+    # Salud: el backend nuevo responde aca. Los .bat lo usan para detectar
+    # si el puerto 8000 lo tiene el servidor actual o uno viejo.
+    path('health/', views_api.HealthView.as_view(), name='health'),
+
+    # Catalogo publico que usan los .bat y la app.
     path('servicios/', views.lista_servicios, name='lista_servicios'),
+
+    # Ruta legada: el APK anterior usa /api/turnos/. Se conserva para que esa
+    # version de la app siga funcionando mientras se actualiza.
+    path('turnos/', views.lista_turnos, name='lista_turnos'),
 
     # API principal: autenticacion JWT.
     path('auth/register/', views_api.RegistroView.as_view(), name='auth_register'),

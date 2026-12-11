@@ -30,6 +30,24 @@ from .serializers import (
 
 logger = logging.getLogger('smartbooking.security')
 
+# Version del contrato de la API. Los .bat y la app la usan para detectar si
+# el servidor que esta respondiendo es el nuevo o quedo uno viejo encendido.
+API_VERSION = '3'
+API_ROUTES = [
+    'health/',
+    'auth/login/',
+    'auth/register/',
+    'auth/refresh/',
+    'auth/logout/',
+    'perfil/',
+    'servicios/',
+    'turnos/',
+    'reservas/',
+    'usuarios/',
+    'v2/auth/login/',
+    'v2/turnos/',
+]
+
 
 def _tokens_para(usuario):
     refresh = RefreshToken.for_user(usuario)
@@ -93,6 +111,39 @@ class LogoutView(APIView):
             )
         logger.info('Logout de usuario=%s', request.user.username)
         return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+class HealthView(APIView):
+    """GET /api/health/ -> estado del backend (publico y sin autenticacion).
+
+    Sirve para que los .bat y la app distingan el backend nuevo del viejo:
+    el backend viejo no tiene esta ruta y responde 404.
+    """
+
+    permission_classes = [AllowAny]
+    authentication_classes = []
+
+    def get(self, request):
+        data = {
+            'status': 'ok',
+            'servicio': 'SmartBooking',
+            'api_version': API_VERSION,
+            'auth': 'jwt',
+            'login': '/api/auth/login/',
+            'routes': API_ROUTES,
+        }
+        try:
+            from django.db import connection
+
+            with connection.cursor() as cursor:
+                cursor.execute('SELECT COUNT(*) FROM auth_user')
+                data['usuarios'] = cursor.fetchone()[0]
+            data['database'] = 'ok'
+        except Exception:
+            data['status'] = 'error'
+            data['database'] = 'sin migrar'
+            return Response(data, status=status.HTTP_503_SERVICE_UNAVAILABLE)
+        return Response(data)
 
 
 class PerfilView(APIView):
