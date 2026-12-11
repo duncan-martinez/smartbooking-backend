@@ -58,6 +58,16 @@ La ruta base es `http://127.0.0.1:8000/api/`.
 | GET/PUT/PATCH | `/api/perfil/` | Perfil del usuario logueado | Sí |
 | GET/POST | `/api/reservas/` | Reservas (el cliente ve solo las suyas) | Sí |
 | GET/PATCH | `/api/usuarios/` | Administración de usuarios (solo admin) | Sí |
+| GET  | `/api/v2/servicios/` | Servicios activos (los usa la app Android) | Sí |
+| GET  | `/api/v2/disponibilidad/?fecha=&servicio=` | Horarios libres para un día y servicio | Sí |
+| GET/POST | `/api/v2/turnos/` | Lista / crea turnos (el cliente ve solo los suyos) | Sí |
+| GET/PATCH/DELETE | `/api/v2/turnos/{id}/` | Ver, reprogramar o cancelar un turno | Sí |
+| GET  | `/api/v2/mis-turnos/` | Turnos del usuario logueado | Sí |
+
+Las rutas `/api/v2/...` aceptan **tanto** el token propio (`Authorization: Token ...`)
+**como** el `access` JWT que devuelve `/api/auth/login/`
+(`Authorization: Bearer ...`), que es el que usa la app Android. Así la app no
+necesita un segundo login para consultar servicios, disponibilidad o turnos.
 
 ### Usuarios de la demo
 

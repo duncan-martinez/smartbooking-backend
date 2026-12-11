@@ -2,6 +2,7 @@ import json
 from datetime import date, time, timedelta
 
 from django.contrib.auth.models import User
+from django.core.cache import cache
 from django.test import TestCase
 
 from .models import HorarioAtencion, Profesional, Servicio, Turno
@@ -17,6 +18,9 @@ def proximo_lunes():
 
 class BaseApiTest(TestCase):
     def setUp(self):
+        # El throttle de login (10/minuto) guarda el contador en la cache
+        # compartida entre tests; se limpia para que no arrastre estado.
+        cache.clear()
         self.servicio = Servicio.objects.create(
             nombre='Corte de pelo', duracion_min=30, precio=5000
         )
@@ -261,5 +265,101 @@ class TurnoTests(BaseApiTest):
             token_admin,
         )
         self.assertEqual(respuesta.status_code, 400)
+
+
+class TurnoConJwtTests(BaseApiTest):
+    """La app Android usa JWT: debe poder reservar y ver sus turnos igual."""
+
+    def login_jwt(self, username='cliente_app', password='Cliente12345'):
+        User.objects.create_user(
+            username=username,
+            password=password,
+            first_name='Cliente',
+            last_name='App',
+        )
+        respuesta = self.post_json(
+            '/api/auth/login/',
+            {'username': username, 'password': password},
+        )
+        self.assertEqual(respuesta.status_code, 200)
+        return respuesta.json()['access']
+
+    def con_bearer(self, method, url, token, data=None):
+        extra = {'HTTP_AUTHORIZATION': f'Bearer {token}'}
+        llamada = getattr(self.client, method)
+        if data is None:
+            return llamada(url, **extra)
+        return llamada(
+            url,
+            data=json.dumps(data),
+            content_type='application/json',
+            **extra,
+        )
+
+    def test_app_ve_servicios_y_disponibilidad(self):
+        access = self.login_jwt()
+
+        servicios = self.con_bearer('get', '/api/v2/servicios/', access)
+        self.assertEqual(servicios.status_code, 200)
+        self.assertGreaterEqual(len(servicios.json()), 1)
+
+        disponibilidad = self.con_bearer(
+            'get',
+            f'/api/v2/disponibilidad/?fecha={self.lunes.isoformat()}'
+            f'&servicio={self.servicio.id}',
+            access,
+        )
+        self.assertEqual(disponibilidad.status_code, 200)
+        cuerpo = disponibilidad.json()
+        self.assertEqual(cuerpo['duracion_min'], 30)
+        self.assertIn('10:00', cuerpo['slots'])
+
+    def test_app_crea_turno_y_lo_ve_en_mis_turnos(self):
+        access = self.login_jwt()
+
+        creado = self.con_bearer(
+            'post',
+            '/api/v2/turnos/',
+            access,
+            {
+                'servicio': self.servicio.id,
+                'fecha': self.lunes.isoformat(),
+                'hora': '10:00',
+                'motivo': 'Reserva desde la app',
+            },
+        )
+        self.assertEqual(creado.status_code, 201)
+        cuerpo = creado.json()
+        self.assertEqual(cuerpo['estado'], 'pendiente')
+        self.assertEqual(cuerpo['servicio_nombre'], 'Corte de pelo')
+        self.assertEqual(cuerpo['cliente'], 'Cliente App')
+
+        listado = self.con_bearer('get', '/api/v2/mis-turnos/', access)
+        self.assertEqual(listado.status_code, 200)
+        self.assertEqual(len(listado.json()), 1)
+        self.assertEqual(listado.json()[0]['id'], cuerpo['id'])
+
+    def test_app_cancela_su_turno(self):
+        access = self.login_jwt()
+        creado = self.con_bearer(
+            'post',
+            '/api/v2/turnos/',
+            access,
+            {
+                'servicio': self.servicio.id,
+                'fecha': self.lunes.isoformat(),
+                'hora': '11:00',
+            },
+        ).json()
+
+        cancelado = self.con_bearer(
+            'delete', f"/api/v2/turnos/{creado['id']}/", access
+        )
+        self.assertEqual(cancelado.status_code, 200)
+        self.assertEqual(cancelado.json()['estado'], 'cancelado')
+
+    def test_jwt_invalido_no_autentica(self):
+        respuesta = self.con_bearer('get', '/api/v2/mis-turnos/', 'no-es-un-token')
+        self.assertEqual(respuesta.status_code, 401)
 
 

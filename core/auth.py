@@ -76,8 +76,25 @@ def _extraer_key(request):
     return header
 
 
+def _usuario_por_jwt(key):
+    """Resuelve el usuario de un access token JWT de Django REST Framework.
+
+    La app Android inicia sesion con /api/auth/login/ (JWT). Para que pueda
+    usar los endpoints v2 sin un segundo login, se acepta tambien ese token.
+    Devuelve None si el token no es un JWT valido o el usuario esta inactivo.
+    """
+    try:
+        from rest_framework_simplejwt.tokens import AccessToken
+
+        access = AccessToken(key)
+        usuario_id = access['user_id']
+    except Exception:
+        return None
+    return User.objects.filter(id=usuario_id, is_active=True).first()
+
+
 def obtener_usuario_desde_request(request):
-    """Devuelve el User autenticado por token o None."""
+    """Devuelve el User autenticado por token (propio o JWT) o None."""
     key = _extraer_key(request)
     if not key:
         return None
@@ -87,9 +104,11 @@ def obtener_usuario_desde_request(request):
         .filter(key=key, activo=True, expira__gte=ahora)
         .first()
     )
-    if not token or not token.usuario.is_active:
-        return None
-    return token.usuario
+    if token:
+        if not token.usuario.is_active:
+            return None
+        return token.usuario
+    return _usuario_por_jwt(key)
 
 
 def requiere_token(vista):

@@ -5,6 +5,7 @@ backend nuevo detectado por /api/health/, login demo funcionando y la ruta
 legada /api/turnos/ disponible para el APK anterior.
 """
 
+from django.core.cache import cache
 from django.core.management import call_command
 from rest_framework.test import APITestCase
 
@@ -15,6 +16,10 @@ class ArranqueAutomaticoTest(APITestCase):
     @classmethod
     def setUpTestData(cls):
         call_command('seed_data', verbosity=0)
+
+    def setUp(self):
+        # Reinicia el contador del throttle de login entre tests.
+        cache.clear()
 
     def test_health_es_publico_y_avisa_la_version_de_la_api(self):
         self.client.credentials()
